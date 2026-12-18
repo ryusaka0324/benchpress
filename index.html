@@ -2408,6 +2408,7 @@ function WorkoutPage({ settings, onSave, allWorkouts }) {
         <input type="date" value={date} onChange={e => setDate(e.target.value)}
           className="input-md" style={{flex:1}} />
         <button className="btn btn-accent btn-sm" onClick={() => setShowTimer(true)}>⏱ Timer</button>
+        <a className="btn btn-outline btn-sm" href="./pause.html" style={{textDecoration:'none',display:'flex',alignItems:'center'}}>⏸ 止め</a>
       </div>
 
       <div className="tabs" style={{gridTemplateColumns:'repeat(3,minmax(0,1fr))'}}>
