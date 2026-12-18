@@ -42,6 +42,7 @@ body{padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 16px)
 .hint{position:absolute;left:12px;right:12px;top:50%;transform:translateY(-50%);text-align:center;font-size:15px;font-weight:700;background:rgba(0,0,0,.6);padding:12px;border-radius:10px;pointer-events:none;display:none}
 .flash{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:64px;font-weight:900;pointer-events:none}
 .flash.go{display:flex;background:rgba(46,204,113,.85);color:#000}
+.flash.done{display:flex;background:rgba(52,152,219,.9);color:#fff;font-size:52px}
 .flash.early{display:flex;background:rgba(233,69,96,.85);color:#fff;font-size:48px}
 
 /* Controls */
@@ -78,7 +79,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px}
     <video id="video" playsinline muted autoplay></video>
     <canvas id="overlay"></canvas>
     <div class="pad" id="pad"><div style="font-size:40px">👆</div><div id="padText">胸についた瞬間にタップ</div></div>
-    <div class="hud"><span class="pill" id="status">停止中</span><span class="pill" id="repCount">0 rep</span></div>
+    <div class="hud"><span class="pill" id="status">停止中</span><span class="pill" id="repCount">0/3 rep</span></div>
     <div class="hint" id="hint"></div>
     <div class="big"><div class="num" id="num">0.0</div><div class="sub" id="sub">目標 2.0 秒</div></div>
     <div class="flash" id="flash"></div>
@@ -88,7 +89,17 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px}
   <div class="err" id="err"></div>
 
   <div class="card">
-    <div class="lbl"><span>止める秒数</span></div>
+    <div class="lbl"><span>レップ数（1セット）</span><button class="small-btn" id="resetSet">1レップ目から</button></div>
+    <div class="row">
+      <button class="step" id="rMinus">−</button>
+      <div class="tval"><span id="rval">3</span> <small>レップ</small></div>
+      <button class="step" id="rPlus">＋</button>
+    </div>
+    <div class="chips" id="rchips"></div>
+  </div>
+
+  <div class="card">
+    <div class="lbl"><span>止める秒数（各レップ）</span></div>
     <div class="row">
       <button class="step" id="minus">−</button>
       <div class="tval"><span id="tval">2.0</span> <small>秒</small></div>
@@ -137,7 +148,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px}
 <script>
 'use strict';
 // ===================== Settings =====================
-const DEF = { target: 2, mode: 'camera', count: 'beep', sens: 3, facing: 'environment' };
+const DEF = { target: 2, reps: 3, mode: 'camera', count: 'beep', sens: 3, facing: 'environment' };
 const S = Object.assign({}, DEF, (() => { try { return JSON.parse(localStorage.getItem('pauseTimer') || '{}'); } catch (e) { return {}; } })());
 const save = () => { try { localStorage.setItem('pauseTimer', JSON.stringify(S)); } catch (e) {} };
 const $ = id => document.getElementById(id);
@@ -204,6 +215,7 @@ function later(fn, perfMs) { timers.push(setTimeout(fn, Math.max(0, perfMs - per
 let pause = null;     // { t0, T, alarmAt, alarmed }
 let lastShown = null; // 停止後に表示し続ける値
 let reps = [];
+let repIdx = 0, setNo = 1, setDone = false; // repIdx = このセットで終わったレップ数
 
 function startPause(t0) {
   stopSounds();
@@ -211,7 +223,7 @@ function startPause(t0) {
   const T = S.target;
   const alarmAt = t0 + T * 1000;
   pause = { t0, T, alarmAt, alarmed: false };
-  lastShown = null;
+  lastShown = null; setDone = false;
   dbg('pause-start', { t0, T, lag: now - t0 });
   sTouch(ctx ? ctx.currentTime : 0);
   for (let k = 1; k * 1000 < T * 1000 - 50; k++) {
@@ -242,6 +254,7 @@ function finishPause(riseT) {
   if (early) { stopSounds(); sBuzz(ctx ? ctx.currentTime : 0); showFlash('early', '早い！'); }
   lastShown = actual != null ? actual : p.T;
   addRep({ T: p.T, actual, early });
+  if (S.mode === 'tap') { setStatus('待機中', 'READY'); $('padText').textContent = '胸についた瞬間にタップ'; }
   dbg('pause-end', { actual, early });
 }
 function cancelPause(reason) {
@@ -259,10 +272,23 @@ function showFlash(cls, text) {
 }
 
 function addRep(r) {
-  reps.unshift(Object.assign({ n: reps.length + 1 }, r));
-  $('repCount').textContent = reps.length + ' rep';
-  renderLog();
+  reps.unshift(Object.assign({ n: reps.length + 1, set: setNo, rep: repIdx + 1 }, r));
+  repIdx++;
+  if (repIdx >= S.reps) completeSet();
+  updatePill(); renderLog();
 }
+function completeSet() {
+  dbg('set-complete', { set: setNo });
+  repIdx = 0; setNo++; setDone = true;
+  later(() => {
+    showFlash('done', 'セット完了');
+    const t = ctx ? ctx.currentTime : 0;
+    [0, 0.15, 0.3].forEach(d => tone(t + d, 1320, 0.1, 0.5, 'square'));
+    if (S.count === 'voice') later(() => say('ラック'), performance.now() + 450);
+  }, performance.now() + 800);
+}
+function updatePill() { $('repCount').textContent = `${repIdx}/${S.reps} rep`; }
+function progressText(T) { return `${repIdx + 1}/${S.reps} レップ目　止め ${T.toFixed(1)} 秒`; }
 function renderLog() {
   const el = $('log');
   if (!reps.length) { el.innerHTML = '<li class="mu">まだありません</li>'; return; }
@@ -272,7 +298,7 @@ function renderLog() {
     else if (r.early) res = `<span class="ng">早い ${r.actual.toFixed(2)}秒</span>`;
     else if (r.actual != null) res = `<span class="ok">止め ${r.actual.toFixed(2)}秒 ✓</span>`;
     else res = '<span class="ok">合図 ✓</span>';
-    return `<li><span class="mu">#${r.n}　目標 ${r.T.toFixed(1)}秒</span>${res}</li>`;
+    return `<li><span class="mu">${r.set}セット ${r.rep}レップ目</span>${res}</li>`;
   }).join('');
 }
 
@@ -644,6 +670,7 @@ function showErr(t) { const el = $('err'); el.textContent = t; el.style.display 
 async function start() {
   showErr('');
   initAudio(); primeSpeech(); requestWake();
+  resetSet();
   running = true; updateGo();
   try {
     if (S.mode === 'camera') await startCamera();
@@ -695,14 +722,28 @@ sens.oninput = () => { S.sens = +sens.value; $('sensVal').textContent = S.sens; 
 function setTarget(v) {
   S.target = Math.round(Math.max(0.5, Math.min(10, v)) * 2) / 2; save();
   $('tval').textContent = S.target.toFixed(1);
-  if (!pause) $('sub').textContent = `目標 ${S.target.toFixed(1)} 秒`;
-  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', +c.dataset.v === S.target));
+  document.querySelectorAll('.tchip').forEach(c => c.classList.toggle('on', +c.dataset.v === S.target));
 }
-$('chips').innerHTML = [1, 2, 3, 4].map(v => `<button class="chip" data-v="${v}">${v}秒</button>`).join('');
-document.querySelectorAll('.chip').forEach(c => c.onclick = () => setTarget(+c.dataset.v));
+$('chips').innerHTML = [1, 2, 3, 4].map(v => `<button class="chip tchip" data-v="${v}">${v}秒</button>`).join('');
+document.querySelectorAll('.tchip').forEach(c => c.onclick = () => setTarget(+c.dataset.v));
 $('minus').onclick = () => setTarget(S.target - 0.5);
 $('plus').onclick = () => setTarget(S.target + 0.5);
 setTarget(S.target);
+
+function setReps(v) {
+  S.reps = Math.max(1, Math.min(20, Math.round(v))); save();
+  $('rval').textContent = S.reps;
+  document.querySelectorAll('.rchip').forEach(c => c.classList.toggle('on', +c.dataset.v === S.reps));
+  if (repIdx >= S.reps) repIdx = 0;
+  updatePill();
+}
+$('rchips').innerHTML = [1, 2, 3, 5].map(v => `<button class="chip rchip" data-v="${v}">${v}</button>`).join('');
+document.querySelectorAll('.rchip').forEach(c => c.onclick = () => setReps(+c.dataset.v));
+$('rMinus').onclick = () => setReps(S.reps - 1);
+$('rPlus').onclick = () => setReps(S.reps + 1);
+function resetSet() { if (repIdx) setNo++; repIdx = 0; setDone = false; lastShown = null; updatePill(); }
+$('resetSet').onclick = resetSet;
+setReps(S.reps);
 
 $('testBtn').onclick = () => {
   initAudio(); primeSpeech();
@@ -710,7 +751,7 @@ $('testBtn').onclick = () => {
   sTouch(t); sTick(t + 0.6); sAlarm(t + 1.2);
   if (S.count === 'voice') { setTimeout(() => say('いち'), 650); setTimeout(() => say('プレス'), 1250); }
 };
-$('clearLog').onclick = () => { reps = []; $('repCount').textContent = '0 rep'; renderLog(); };
+$('clearLog').onclick = () => { reps = []; repIdx = 0; setNo = 1; setDone = false; lastShown = null; updatePill(); renderLog(); };
 
 // 表示ループ
 (function loop() {
@@ -719,13 +760,14 @@ $('clearLog').onclick = () => { reps = []; $('repCount').textContent = '0 rep'; 
     const el = Math.max(0, (performance.now() - pause.t0) / 1000);
     num.textContent = el.toFixed(1);
     num.style.color = el >= pause.T ? 'var(--green)' : 'var(--gold)';
-    $('sub').textContent = `目標 ${pause.T.toFixed(1)} 秒`;
+    $('sub').textContent = progressText(pause.T);
   } else if (lastShown != null) {
     num.textContent = lastShown.toFixed(1);
     num.style.color = 'var(--text)';
+    $('sub').textContent = (setDone ? 'セット完了 ✓　次: ' : '次: ') + progressText(S.target);
   } else {
     num.textContent = '0.0'; num.style.color = 'var(--text)';
-    $('sub').textContent = `目標 ${S.target.toFixed(1)} 秒`;
+    $('sub').textContent = progressText(S.target);
   }
   requestAnimationFrame(loop);
 })();
