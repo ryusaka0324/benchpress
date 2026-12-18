@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0f0f1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<title>ポーズタイマー | IRON LOG</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#0f0f1a;--card:#1a1a2e;--card2:#16213e;--input:#1e2a45;
+  --accent:#e94560;--gold:#ffd700;--text:#f0f0f0;--muted:#a0a0b0;--dim:#6c6c7c;
+  --border:#2a2a4a;--green:#2ecc71;--blue:#3498db;
+}
+html,body{background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,"Hiragino Sans",sans-serif;font-size:14px}
+body{padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 16px);-webkit-user-select:none;user-select:none}
+.top{display:flex;align-items:center;gap:8px;padding:10px 14px}
+.top a{color:var(--muted);text-decoration:none;font-size:14px;padding:6px 0}
+.top h1{flex:1;font-size:17px;font-weight:800;text-align:center;margin-right:62px}
+.wrap{padding:0 14px}
+
+/* Stage */
+.stage{position:relative;width:100%;border-radius:14px;overflow:hidden;background:#000;border:1px solid var(--border);aspect-ratio:3/4;max-height:58vh;margin:0 auto;touch-action:manipulation}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.stage video{object-fit:fill}
+.stage .pad{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:var(--muted);font-size:16px;text-align:center;padding:20px;background:var(--card)}
+.stage.tap .pad{display:flex}
+.stage.tap .pad:active{background:var(--card2)}
+.hud{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;padding:10px;pointer-events:none}
+.pill{background:rgba(0,0,0,.6);border-radius:999px;padding:6px 12px;font-weight:700;font-size:13px}
+.pill.st-PAUSE{background:var(--gold);color:#000}
+.pill.st-DESCENT{background:var(--blue)}
+.pill.st-lost{background:var(--accent)}
+.big{position:absolute;left:0;right:0;bottom:0;text-align:center;padding:8px 0 12px;background:linear-gradient(transparent,rgba(0,0,0,.75));pointer-events:none}
+.big .num{font-size:84px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-2px}
+.big .sub{font-size:13px;color:var(--muted);margin-top:2px}
+.hint{position:absolute;left:12px;right:12px;top:50%;transform:translateY(-50%);text-align:center;font-size:15px;font-weight:700;background:rgba(0,0,0,.6);padding:12px;border-radius:10px;pointer-events:none;display:none}
+.flash{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:64px;font-weight:900;pointer-events:none}
+.flash.go{display:flex;background:rgba(46,204,113,.85);color:#000}
+.flash.early{display:flex;background:rgba(233,69,96,.85);color:#fff;font-size:48px}
+
+/* Controls */
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px;margin-top:12px}
+.lbl{font-size:12px;color:var(--muted);font-weight:600;margin-bottom:8px;display:flex;justify-content:space-between}
+.row{display:flex;gap:8px;align-items:center}
+.seg{display:flex;gap:6px}
+.seg button,.chip,.step{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--border);background:var(--input);color:var(--muted);font:inherit;font-size:15px;font-weight:700}
+.seg button.on,.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.step{flex:0 0 48px;font-size:22px}
+.tval{flex:1;text-align:center;font-size:28px;font-weight:900;font-variant-numeric:tabular-nums}
+.tval small{font-size:14px;color:var(--muted);font-weight:600}
+.chips{display:flex;gap:6px;margin-top:8px}
+input[type=range]{width:100%;accent-color:var(--accent);height:32px}
+.go-btn{width:100%;min-height:56px;margin-top:12px;border:none;border-radius:12px;background:var(--accent);color:#fff;font:inherit;font-size:18px;font-weight:800}
+.go-btn.stop{background:var(--card2);border:1px solid var(--border)}
+.small-btn{min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);font:inherit;font-size:13px}
+.note{font-size:12px;color:var(--dim);line-height:1.6;margin-top:8px}
+.log{list-style:none}
+.log li{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:14px}
+.log li:last-child{border-bottom:none}
+.ok{color:var(--green)}.ng{color:var(--accent)}.mu{color:var(--muted)}
+.err{color:var(--accent);font-size:13px;margin-top:8px;display:none}
+</style>
+</head>
+<body>
+<div class="top">
+  <a href="./index.html">‹ IRON LOG</a>
+  <h1>ポーズタイマー</h1>
+</div>
+
+<div class="wrap">
+  <div class="stage" id="stage">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="overlay"></canvas>
+    <div class="pad" id="pad"><div style="font-size:40px">👆</div><div id="padText">胸についた瞬間にタップ</div></div>
+    <div class="hud"><span class="pill" id="status">停止中</span><span class="pill" id="repCount">0 rep</span></div>
+    <div class="hint" id="hint"></div>
+    <div class="big"><div class="num" id="num">0.0</div><div class="sub" id="sub">目標 2.0 秒</div></div>
+    <div class="flash" id="flash"></div>
+  </div>
+
+  <button class="go-btn" id="goBtn">スタート</button>
+  <div class="err" id="err"></div>
+
+  <div class="card">
+    <div class="lbl"><span>止める秒数</span></div>
+    <div class="row">
+      <button class="step" id="minus">−</button>
+      <div class="tval"><span id="tval">2.0</span> <small>秒</small></div>
+      <button class="step" id="plus">＋</button>
+    </div>
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <div class="card">
+    <div class="lbl"><span>胸についたことの検出</span></div>
+    <div class="seg" id="modeSeg">
+      <button data-v="camera">カメラ</button>
+      <button data-v="motion">モーション β</button>
+      <button data-v="tap">タップ</button>
+    </div>
+    <div class="note" id="modeNote"></div>
+    <div id="camOpts" style="margin-top:10px">
+      <div class="seg" id="facingSeg">
+        <button data-v="environment">外カメラ</button>
+        <button data-v="user">インカメラ</button>
+      </div>
+    </div>
+    <div id="sensBox" style="margin-top:12px">
+      <div class="lbl"><span>感度</span><span id="sensVal">3</span></div>
+      <input type="range" id="sens" min="1" max="5" step="1">
+      <div class="note">反応が遅い・止まっても数え始めない → 上げる ／ 止める前に数え始める → 下げる</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="lbl"><span>カウント音（1秒ごと）</span><button class="small-btn" id="testBtn">音テスト</button></div>
+    <div class="seg" id="countSeg">
+      <button data-v="beep">ピッ</button>
+      <button data-v="voice">声（いち、に…）</button>
+      <button data-v="none">なし</button>
+    </div>
+    <div class="note">胸についた瞬間に「ポッ」、指定秒数で長い「ピー」。声は端末によって少し遅れます。マナーモードでも鳴るようにしていますが、音量ボタンで音量を上げておいてください。</div>
+  </div>
+
+  <div class="card">
+    <div class="lbl"><span>記録</span><button class="small-btn" id="clearLog">クリア</button></div>
+    <ul class="log" id="log"><li class="mu">まだありません</li></ul>
+  </div>
+</div>
+
+<script>
+'use strict';
+// ===================== Settings =====================
+const DEF = { target: 2, mode: 'camera', count: 'beep', sens: 3, facing: 'environment' };
+const S = Object.assign({}, DEF, (() => { try { return JSON.parse(localStorage.getItem('pauseTimer') || '{}'); } catch (e) { return {}; } })());
+const save = () => { try { localStorage.setItem('pauseTimer', JSON.stringify(S)); } catch (e) {} };
+const $ = id => document.getElementById(id);
+const LOG = window.__log = []; // debug / test hook
+const dbg = (type, o) => LOG.push(Object.assign({ type, at: performance.now() }, o || {}));
+
+// ===================== Audio =====================
+let ctx = null, master = null, nodes = [], timers = [];
+function initAudio() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  if (!ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ctx = new AC();
+    master = ctx.createGain(); master.gain.value = 1; master.connect(ctx.destination);
+  }
+  if (ctx.state !== 'running') ctx.resume();
+  const b = ctx.createBuffer(1, 1, 22050), s = ctx.createBufferSource();
+  s.buffer = b; s.connect(master); s.start(0);
+}
+document.addEventListener('touchstart', () => { if (ctx && ctx.state !== 'running') ctx.resume(); }, { passive: true });
+
+// performance.now() 基準の時刻を AudioContext の時刻へ
+const ctxAt = perfMs => ctx.currentTime + (perfMs - performance.now()) / 1000;
+
+function tone(at, freq, dur, vol, type) {
+  if (!ctx) return;
+  at = Math.max(at, ctx.currentTime);
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type || 'square'; o.frequency.value = freq;
+  g.gain.setValueAtTime(0, at);
+  g.gain.linearRampToValueAtTime(vol, at + 0.004);
+  g.gain.setValueAtTime(vol, at + Math.max(0.005, dur - 0.025));
+  g.gain.linearRampToValueAtTime(0, at + dur);
+  o.connect(g); g.connect(master);
+  o.start(at); o.stop(at + dur + 0.02);
+  nodes.push(o);
+  o.onended = () => { const i = nodes.indexOf(o); if (i >= 0) nodes.splice(i, 1); g.disconnect(); };
+}
+const sTouch = at => tone(at, 520, 0.07, 0.45, 'square');
+const sTick = at => tone(at, 1000, 0.07, 0.4, 'square');
+const sAlarm = at => { tone(at, 1760, 0.5, 0.6, 'square'); tone(at, 880, 0.5, 0.35, 'square'); };
+const sBuzz = at => tone(at, 160, 0.35, 0.6, 'sawtooth');
+
+const NUM_JA = ['いち', 'に', 'さん', 'よん', 'ご', 'ろく', 'なな', 'はち', 'きゅう', 'じゅう'];
+function say(text) {
+  if (!('speechSynthesis' in window)) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ja-JP'; u.rate = 1.5; u.volume = 1;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+function primeSpeech() { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {} }
+function stopSounds() {
+  nodes.slice().forEach(o => { try { o.stop(); } catch (e) {} });
+  nodes = [];
+  timers.forEach(clearTimeout); timers = [];
+  try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
+}
+function later(fn, perfMs) { timers.push(setTimeout(fn, Math.max(0, perfMs - performance.now()))); }
+
+// ===================== Pause (止め) session =====================
+let pause = null;     // { t0, T, alarmAt, alarmed }
+let lastShown = null; // 停止後に表示し続ける値
+let reps = [];
+
+function startPause(t0) {
+  stopSounds();
+  const now = performance.now();
+  const T = S.target;
+  const alarmAt = t0 + T * 1000;
+  pause = { t0, T, alarmAt, alarmed: false };
+  lastShown = null;
+  dbg('pause-start', { t0, T, lag: now - t0 });
+  sTouch(ctx ? ctx.currentTime : 0);
+  for (let k = 1; k * 1000 < T * 1000 - 50; k++) {
+    const tk = t0 + k * 1000;
+    if (tk <= now) continue;
+    if (S.count === 'beep') sTick(ctxAt(tk));
+    else if (S.count === 'voice') later(() => say(NUM_JA[k - 1] || String(k)), tk);
+  }
+  sAlarm(ctxAt(alarmAt));
+  if (S.count === 'voice') later(() => say('プレス'), alarmAt);
+  later(() => {
+    if (!pause || pause.t0 !== t0) return;
+    pause.alarmed = true;
+    dbg('alarm', { t0 });
+    showFlash('go', 'PRESS!');
+    setStatus('プレス！', 'PAUSE');
+    if (S.mode === 'tap') later(() => { if (pause && pause.t0 === t0) finishPause(null); }, alarmAt + 1200);
+  }, alarmAt);
+  setStatus('止め', 'PAUSE');
+}
+
+// 上げ始め（riseT）で止めを終える。riseT=null はタップモード等で計測なし
+function finishPause(riseT) {
+  if (!pause) return;
+  const p = pause; pause = null;
+  const early = riseT != null && riseT < p.alarmAt - 30;
+  const actual = riseT != null ? (riseT - p.t0) / 1000 : null;
+  if (early) { stopSounds(); sBuzz(ctx ? ctx.currentTime : 0); showFlash('early', '早い！'); }
+  lastShown = actual != null ? actual : p.T;
+  addRep({ T: p.T, actual, early });
+  dbg('pause-end', { actual, early });
+}
+function cancelPause(reason) {
+  if (!pause) return;
+  stopSounds(); pause = null; lastShown = null;
+  dbg('pause-cancel', { reason });
+}
+
+let flashTimer = null;
+function showFlash(cls, text) {
+  const f = $('flash');
+  f.className = 'flash ' + cls; f.textContent = text;
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => { f.className = 'flash'; }, 700);
+}
+
+function addRep(r) {
+  reps.unshift(Object.assign({ n: reps.length + 1 }, r));
+  $('repCount').textContent = reps.length + ' rep';
+  renderLog();
+}
+function renderLog() {
+  const el = $('log');
+  if (!reps.length) { el.innerHTML = '<li class="mu">まだありません</li>'; return; }
+  el.innerHTML = reps.map(r => {
+    let res;
+    if (r.tng) res = '<span class="ng">止めなし</span>';
+    else if (r.early) res = `<span class="ng">早い ${r.actual.toFixed(2)}秒</span>`;
+    else if (r.actual != null) res = `<span class="ok">止め ${r.actual.toFixed(2)}秒 ✓</span>`;
+    else res = '<span class="ok">合図 ✓</span>';
+    return `<li><span class="mu">#${r.n}　目標 ${r.T.toFixed(1)}秒</span>${res}</li>`;
+  }).join('');
+}
+
+// ===================== Detector（下降 → 停止 = 胸についた） =====================
+// h: 高さ（上が正）, v: 速度（上が正）, stillSince: 静止が始まった時刻 or null
+class Detector {
+  constructor() { this.p = null; this.reset(); }
+  reset() {
+    this.state = 'READY'; this.hist = []; this.stateT = 0;
+    this.topH = 0; this.minH = 0; this.touchH = 0; this.bottomH = 0; this.t0 = 0; this.lastBottomT = 0;
+  }
+  set(s, t) { this.state = s; this.stateT = t; }
+  push(t, h, v, stillSince) {
+    const p = this.p, ev = [];
+    this.hist.push({ t, h });
+    while (this.hist.length > 1 && t - this.hist[0].t > 4000) this.hist.shift();
+    switch (this.state) {
+      case 'READY': {
+        let peak = -Infinity;
+        for (const s of this.hist) if (s.h > peak) peak = s.h;
+        if (peak - h > p.minDesc && v < -p.stillV) {
+          this.topH = peak; this.minH = h; this.set('DESCENT', t);
+          ev.push({ type: 'descent', t });
+        }
+        break;
+      }
+      case 'DESCENT': {
+        if (h < this.minH) this.minH = h;
+        if (stillSince != null && t - stillSince >= p.stillDur) {
+          this.t0 = stillSince - p.lag; this.touchH = this.bottomH = h; this.lastBottomT = t;
+          this.set('PAUSE', t);
+          ev.push({ type: 'touch', t0: this.t0, t });
+        } else if (v > p.riseV && h > this.minH + p.riseTol) {
+          this.bottomH = this.minH; this.set('ASCENT', t);
+          ev.push({ type: 'tng', t });
+        } else if (t - this.stateT > 8000) {
+          this.reset(); this.hist = [{ t, h }]; ev.push({ type: 'reset', t });
+        }
+        break;
+      }
+      case 'PAUSE': {
+        if (h < this.touchH - p.sinkTol) { // まだ下がっていた（途中で一瞬止まっただけ）
+          this.minH = h; this.set('DESCENT', t);
+          ev.push({ type: 'cancel', reason: 'sink', t });
+          break;
+        }
+        if (h < this.bottomH) this.bottomH = h;
+        if (h <= this.bottomH + p.riseTol * 0.4) this.lastBottomT = t;
+        if (h > this.bottomH + p.riseTol && v > p.stillV) {
+          this.set('ASCENT', t);
+          ev.push({ type: 'rise', t: this.lastBottomT, t0: this.t0 });
+        } else if (t - this.t0 > 20000) {
+          this.reset(); this.hist = [{ t, h }]; ev.push({ type: 'reset', t });
+        }
+        break;
+      }
+      case 'ASCENT': {
+        const desc = Math.max(this.topH - this.bottomH, 1e-6);
+        const nearTop = h > this.topH - 0.35 * desc;
+        if (stillSince != null && ((nearTop && t - stillSince >= 200) || t - stillSince >= 1500)) {
+          this.set('READY', t); this.hist = [{ t, h }];
+          ev.push({ type: 'ready', t });
+        } else if (t - this.stateT > 10000) {
+          this.reset(); this.hist = [{ t, h }]; ev.push({ type: 'reset', t });
+        }
+        break;
+      }
+    }
+    return ev;
+  }
+}
+const det = new Detector();
+window.__det = det;
+
+function detParams() {
+  const f = [0.6, 0.8, 1, 1.3, 1.7][S.sens - 1] || 1;
+  if (S.mode === 'camera') // 単位: 画面の高さ=1
+    return { minDesc: 0.07 / f, stillV: 0.045 * f, stillDur: 100, sinkTol: 0.035, riseTol: 0.02, riseV: 0.06, lag: 50 };
+  // motion: 単位 m
+  return { minDesc: 0.10 / f, stillV: 0.06 * f, stillDur: 80, sinkTol: 0.06, riseTol: 0.03, riseV: 0.08, lag: 0, aStill: 0.3 * f };
+}
+
+const STATE_JA = { READY: '待機中', DESCENT: '下降中', PAUSE: '止め', ASCENT: '挙上' };
+function handle(evs) {
+  for (const e of evs) {
+    dbg('det-' + e.type, e);
+    switch (e.type) {
+      case 'descent': setStatus('下降中', 'DESCENT'); break;
+      case 'touch': startPause(e.t0); break;
+      case 'cancel': cancelPause(e.reason); setStatus('下降中', 'DESCENT'); break;
+      case 'rise':
+        if (pause) finishPause(e.t);
+        setStatus('挙上', 'ASCENT'); break;
+      case 'tng': cancelPause('tng'); addRep({ T: S.target, tng: true }); setStatus('挙上', 'ASCENT'); break;
+      case 'ready': setStatus('待機中', 'READY'); break;
+      case 'reset': cancelPause('reset'); setStatus('待機中', 'READY'); break;
+    }
+  }
+}
+
+// ===================== Camera tracking =====================
+const PW = 160;            // 解析用の横幅(px)
+let PH = 214, stream = null, camOn = false, frameReq = null;
+let pcan = null, pctx = null, gray = null, ii = null;
+let tmpl = null, TS = 15, tmplDev = 1, tx = 0, ty = 0, tracking = false, lostN = 0;
+let camHist = [], camStill = null, trail = [];
+const video = $('video'), overlay = $('overlay'), octx = overlay.getContext('2d');
+
+async function startCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('このブラウザではカメラが使えません（https で開いてください）');
+  stream = await navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { facingMode: S.facing, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60 } }
+  });
+  video.srcObject = stream;
+  await video.play().catch(() => {});
+  await new Promise(r => { if (video.videoWidth) r(); else video.onloadedmetadata = () => r(); });
+  setupProc();
+  camOn = true; tracking = false; tmpl = null;
+  showHint('バーの端（プレート/カラー）をタップ');
+  scheduleFrame();
+}
+function stopCamera() {
+  camOn = false;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; video.srcObject = null; tracking = false; tmpl = null;
+  octx.clearRect(0, 0, overlay.width, overlay.height);
+}
+function setupProc() {
+  const vw = video.videoWidth || 480, vh = video.videoHeight || 640;
+  PH = Math.round(PW * vh / vw);
+  $('stage').style.aspectRatio = vw + '/' + vh;
+  pcan = document.createElement('canvas'); pcan.width = PW; pcan.height = PH;
+  pctx = pcan.getContext('2d', { willReadFrequently: true });
+  gray = new Float32Array(PW * PH);
+  ii = new Float64Array((PW + 1) * (PH + 1));
+  TS = Math.round(PW * 0.09) | 1;
+  sizeOverlay();
+}
+function sizeOverlay() {
+  const r = overlay.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  overlay.width = Math.round(r.width * d); overlay.height = Math.round(r.height * d);
+}
+window.addEventListener('resize', () => { if (camOn) sizeOverlay(); });
+
+function scheduleFrame() {
+  if (!camOn) return;
+  if (video.requestVideoFrameCallback) frameReq = video.requestVideoFrameCallback(onFrame);
+  else frameReq = requestAnimationFrame(() => onFrame(performance.now(), null));
+}
+let lastMediaTime = -1;
+function onFrame(now, meta) {
+  if (!camOn) return;
+  try {
+    const mt = meta ? meta.mediaTime : video.currentTime;
+    if (mt !== lastMediaTime && video.videoWidth) {
+      lastMediaTime = mt;
+      if (video.videoWidth !== 0 && Math.round(PW * video.videoHeight / video.videoWidth) !== PH) setupProc();
+      const t = meta && meta.captureTime ? meta.captureTime : now;
+      grab();
+      if (tracking) track(t);
+      drawOverlay();
+    }
+  } catch (e) { dbg('frame-error', { msg: String(e) }); }
+  scheduleFrame();
+}
+function grab() {
+  pctx.drawImage(video, 0, 0, PW, PH);
+  const d = pctx.getImageData(0, 0, PW, PH).data;
+  const W1 = PW + 1;
+  for (let y = 0; y < PH; y++) {
+    let rs = 0;
+    for (let x = 0; x < PW; x++) {
+      const i = y * PW + x, j = i * 4;
+      const g = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) / 256;
+      gray[i] = g; rs += g;
+      ii[(y + 1) * W1 + x + 1] = ii[y * W1 + x + 1] + rs;
+    }
+  }
+}
+function patchMean(x, y) { // 左上(x,y), TS×TS
+  const W1 = PW + 1;
+  return (ii[(y + TS) * W1 + x + TS] - ii[y * W1 + x + TS] - ii[(y + TS) * W1 + x] + ii[y * W1 + x]) / (TS * TS);
+}
+function setTemplate(cx, cy) {
+  const r = (TS - 1) / 2;
+  const x0 = Math.max(0, Math.min(PW - TS, Math.round(cx) - r));
+  const y0 = Math.max(0, Math.min(PH - TS, Math.round(cy) - r));
+  const m = patchMean(x0, y0);
+  tmpl = new Float32Array(TS * TS);
+  let dev = 0;
+  for (let j = 0; j < TS; j++) for (let i = 0; i < TS; i++) {
+    const v = gray[(y0 + j) * PW + x0 + i] - m;
+    tmpl[j * TS + i] = v; dev += Math.abs(v);
+  }
+  tmplDev = dev / (TS * TS);
+  tx = x0 + r; ty = y0 + r;
+  tracking = true; lostN = 0; camHist = []; camStill = null; trail = [];
+  det.reset(); det.p = detParams();
+  setStatus('待機中', 'READY');
+  if (tmplDev < 4) showHint('模様が少ない場所です。プレートの縁やカラーなど、くっきりした所をタップ');
+  else showHint('');
+  dbg('template', { tx, ty, tmplDev });
+}
+function sad(x, y, best) {
+  const m = patchMean(x, y);
+  let s = 0;
+  for (let j = 0; j < TS; j++) {
+    const row = (y + j) * PW + x, tr = j * TS;
+    for (let i = 0; i < TS; i++) s += Math.abs(gray[row + i] - m - tmpl[tr + i]);
+    if (s >= best) return s;
+  }
+  return s;
+}
+function track(t) {
+  const r = (TS - 1) / 2;
+  const cx = Math.round(tx) - r, cy = Math.round(ty) - r;
+  const sx = Math.round(PW * 0.07), sy = Math.round(PH * 0.14);
+  let best = Infinity, bx = cx, by = cy;
+  for (let dy = -sy; dy <= sy; dy++) {
+    const y = cy + dy; if (y < 0 || y > PH - TS) continue;
+    for (let dx = -sx; dx <= sx; dx++) {
+      const x = cx + dx; if (x < 0 || x > PW - TS) continue;
+      const s = sad(x, y, best);
+      if (s < best) { best = s; bx = x; by = y; }
+    }
+  }
+  const quality = best / (TS * TS) / Math.max(tmplDev, 1);
+  if (!isFinite(best) || quality > 0.85) {
+    if (++lostN > 20) { setStatus('見失いました', 'lost'); showHint('もう一度バーの端をタップ'); }
+    return;
+  }
+  if (lostN > 20) { showHint(''); setStatus(STATE_JA[det.state], det.state); }
+  lostN = 0;
+  // サブピクセル（放物線近似）
+  let ox = 0, oy = 0;
+  if (by > 0 && by < PH - TS) {
+    const a = sad(bx, by - 1, Infinity), c = sad(bx, by + 1, Infinity), dn = a - 2 * best + c;
+    if (dn > 0) oy = Math.max(-0.5, Math.min(0.5, (a - c) / (2 * dn)));
+  }
+  if (bx > 0 && bx < PW - TS) {
+    const a = sad(bx - 1, by, Infinity), c = sad(bx + 1, by, Infinity), dn = a - 2 * best + c;
+    if (dn > 0) ox = Math.max(-0.5, Math.min(0.5, (a - c) / (2 * dn)));
+  }
+  tx = bx + r + ox; ty = by + r + oy;
+  // 一致が良い時だけテンプレートをゆっくり更新（照明の変化に追従）
+  if (quality < 0.3) {
+    const m = patchMean(bx, by);
+    for (let j = 0; j < TS; j++) for (let i = 0; i < TS; i++) {
+      const k = j * TS + i;
+      tmpl[k] = tmpl[k] * 0.98 + (gray[(by + j) * PW + bx + i] - m) * 0.02;
+    }
+  }
+  camSample(t, -ty / PH);
+}
+function camSample(t, h) {
+  camHist.push({ t, h });
+  while (camHist.length > 3 && t - camHist[0].t > 130) camHist.shift();
+  let v = 0;
+  const n = camHist.length;
+  if (n >= 3) {
+    let st = 0, sh = 0; for (const s of camHist) { st += s.t; sh += s.h; }
+    const mt = st / n, mh = sh / n; let num = 0, den = 0;
+    for (const s of camHist) { num += (s.t - mt) * (s.h - mh); den += (s.t - mt) * (s.t - mt); }
+    v = den > 0 ? num / den * 1000 : 0;
+  }
+  if (n >= 3 && Math.abs(v) < det.p.stillV) { if (camStill == null) camStill = t; } else camStill = null;
+  trail.push({ t, h }); while (trail.length && t - trail[0].t > 4000) trail.shift();
+  handle(det.push(t, h, v, camStill));
+}
+function drawOverlay() {
+  const W = overlay.width, H = overlay.height;
+  octx.clearRect(0, 0, W, H);
+  if (!tracking) return;
+  const sx = W / PW, sy = H / PH;
+  octx.lineWidth = 3;
+  octx.strokeStyle = det.state === 'PAUSE' ? '#ffd700' : lostN ? '#e94560' : '#2ecc71';
+  octx.strokeRect((tx - TS / 2) * sx, (ty - TS / 2) * sy, TS * sx, TS * sy);
+  if (trail.length > 1) { // 直近4秒の軌跡（右端）
+    const t1 = trail[trail.length - 1].t, gx = W - 0.3 * W;
+    octx.strokeStyle = 'rgba(255,255,255,.7)'; octx.lineWidth = 2; octx.beginPath();
+    trail.forEach((p, i) => {
+      const x = gx + (1 - (t1 - p.t) / 4000) * 0.28 * W, y = -p.h * H;
+      i ? octx.lineTo(x, y) : octx.moveTo(x, y);
+    });
+    octx.stroke();
+    if (det.state === 'PAUSE') {
+      octx.strokeStyle = '#ffd700'; octx.setLineDash([6, 6]); octx.beginPath();
+      octx.moveTo(gx, -det.touchH * H); octx.lineTo(W, -det.touchH * H); octx.stroke(); octx.setLineDash([]);
+    }
+  }
+}
+$('stage').addEventListener('pointerdown', e => {
+  if (S.mode === 'tap') return onTap(e);
+  if (S.mode !== 'camera' || !camOn || !gray) return;
+  const r = overlay.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width * PW, y = (e.clientY - r.top) / r.height * PH;
+  setTemplate(x, y);
+});
+
+// ===================== Motion sensor =====================
+let motionOn = false, mv = 0, mh = 0, mLast = null, accStill = null;
+async function startMotion() {
+  if (typeof DeviceMotionEvent === 'undefined') throw new Error('この端末ではモーションセンサーが使えません');
+  if (typeof DeviceMotionEvent.requestPermission === 'function') {
+    const res = await DeviceMotionEvent.requestPermission();
+    if (res !== 'granted') throw new Error('モーションセンサーの許可が必要です');
+  }
+  mv = 0; mh = 0; mLast = null; accStill = null; trail = [];
+  det.reset(); det.p = detParams();
+  window.addEventListener('devicemotion', onMotion);
+  motionOn = true;
+  setStatus('待機中', 'READY');
+  showHint('');
+}
+function stopMotion() { window.removeEventListener('devicemotion', onMotion); motionOn = false; }
+function onMotion(e) {
+  const a = e.acceleration, g = e.accelerationIncludingGravity;
+  if (!a || a.x == null || !g || g.x == null) return;
+  const t = performance.now(), p = det.p;
+  const gx = g.x - a.x, gy = g.y - a.y, gz = g.z - a.z, gn = Math.hypot(gx, gy, gz) || 1;
+  const au = (a.x * gx + a.y * gy + a.z * gz) / gn;    // 上向きの加速度
+  const amag = Math.hypot(a.x, a.y, a.z);
+  const dt = mLast == null ? 0.016 : Math.min(0.05, (t - mLast) / 1000); mLast = t;
+  mv += au * dt; mv *= Math.exp(-dt / 4);
+  if (amag < p.aStill) { if (accStill == null) accStill = t; } else accStill = null;
+  if (accStill != null && t - accStill >= 250 && Math.abs(mv) < 0.2) mv = 0;   // 静止で速度リセット
+  mh += mv * dt;
+  const still = accStill != null && t - accStill >= 60 && Math.abs(mv) < p.stillV;
+  trail.push({ t, h: mh }); while (trail.length && t - trail[0].t > 4000) trail.shift();
+  handle(det.push(t, mh, mv, still ? accStill : null));
+  drawMotion();
+}
+function drawMotion() {
+  const W = overlay.width, H = overlay.height;
+  octx.clearRect(0, 0, W, H);
+  if (trail.length < 2) return;
+  let lo = Infinity, hi = -Infinity; trail.forEach(p => { lo = Math.min(lo, p.h); hi = Math.max(hi, p.h); });
+  const span = Math.max(hi - lo, 0.3), t1 = trail[trail.length - 1].t;
+  octx.strokeStyle = det.state === 'PAUSE' ? '#ffd700' : '#2ecc71'; octx.lineWidth = 3; octx.beginPath();
+  trail.forEach((p, i) => {
+    const x = (1 - (t1 - p.t) / 4000) * W, y = H * 0.2 + (1 - (p.h - lo) / span) * H * 0.5;
+    i ? octx.lineTo(x, y) : octx.moveTo(x, y);
+  });
+  octx.stroke();
+}
+
+// ===================== Tap mode =====================
+function onTap(e) {
+  if (!running) return;
+  e.preventDefault();
+  if (pause && !pause.alarmed) { cancelPause('tap'); setStatus('待機中', 'READY'); $('padText').textContent = '取り消しました。胸についた瞬間にタップ'; return; }
+  if (pause) finishPause(null);
+  startPause(performance.now());
+  $('padText').textContent = 'もう一度タップで取り消し';
+}
+
+// ===================== Wake lock =====================
+let wake = null;
+async function requestWake() { try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (running && document.visibilityState === 'visible') requestWake(); });
+
+// ===================== UI =====================
+let running = false;
+function setStatus(text, cls) { const s = $('status'); s.textContent = text; s.className = 'pill st-' + (cls || ''); }
+function showHint(t) { const h = $('hint'); h.textContent = t; h.style.display = t ? 'block' : 'none'; }
+function showErr(t) { const el = $('err'); el.textContent = t; el.style.display = t ? 'block' : 'none'; }
+
+async function start() {
+  showErr('');
+  initAudio(); primeSpeech(); requestWake();
+  running = true; updateGo();
+  try {
+    if (S.mode === 'camera') await startCamera();
+    else if (S.mode === 'motion') await startMotion();
+    else { setStatus('待機中', 'READY'); $('padText').textContent = '胸についた瞬間にタップ'; }
+  } catch (e) {
+    showErr((e && e.message) || String(e)); stop();
+  }
+}
+function stop() {
+  running = false; updateGo();
+  cancelPause('stop'); stopCamera(); stopMotion();
+  if (wake) { try { wake.release(); } catch (e) {} wake = null; }
+  setStatus('停止中', ''); showHint('');
+}
+function updateGo() { const b = $('goBtn'); b.textContent = running ? 'ストップ' : 'スタート'; b.classList.toggle('stop', running); }
+$('goBtn').onclick = () => running ? stop() : start();
+
+function segInit(id, key, after) {
+  const el = $(id);
+  const paint = () => el.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === S[key]));
+  el.querySelectorAll('button').forEach(b => b.onclick = () => {
+    if (S[key] === b.dataset.v) return;
+    S[key] = b.dataset.v; save(); paint(); after && after();
+  });
+  paint();
+}
+const MODE_NOTE = {
+  camera: 'スマホをベンチの横（床や三脚）に置き、バーの端が映るようにしてスタート → 画面のバーの端をタップ。下ろして止まった瞬間から数えます。インカメラにすると画面を見ながら使えます。',
+  motion: 'アームバンドなどでスマホを前腕に固定します。下ろして止まった瞬間から数えます（β版：カメラより精度は落ちます）。',
+  tap: '補助の人が、胸についた瞬間に画面をタップ。そこから数えて合図を鳴らします。'
+};
+function applyMode() {
+  $('stage').classList.toggle('tap', S.mode === 'tap');
+  $('camOpts').style.display = S.mode === 'camera' ? '' : 'none';
+  $('sensBox').style.display = S.mode === 'tap' ? 'none' : '';
+  $('modeNote').textContent = MODE_NOTE[S.mode];
+  if (S.mode !== 'camera') $('stage').style.aspectRatio = '3/4';
+}
+segInit('modeSeg', 'mode', () => { const r = running; if (r) stop(); applyMode(); if (r) start(); });
+segInit('facingSeg', 'facing', () => { if (running && S.mode === 'camera') { stop(); start(); } });
+segInit('countSeg', 'count');
+applyMode();
+
+const sens = $('sens');
+sens.value = S.sens; $('sensVal').textContent = S.sens;
+sens.oninput = () => { S.sens = +sens.value; $('sensVal').textContent = S.sens; save(); if (det.p) det.p = detParams(); };
+
+function setTarget(v) {
+  S.target = Math.round(Math.max(0.5, Math.min(10, v)) * 2) / 2; save();
+  $('tval').textContent = S.target.toFixed(1);
+  if (!pause) $('sub').textContent = `目標 ${S.target.toFixed(1)} 秒`;
+  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', +c.dataset.v === S.target));
+}
+$('chips').innerHTML = [1, 2, 3, 4].map(v => `<button class="chip" data-v="${v}">${v}秒</button>`).join('');
+document.querySelectorAll('.chip').forEach(c => c.onclick = () => setTarget(+c.dataset.v));
+$('minus').onclick = () => setTarget(S.target - 0.5);
+$('plus').onclick = () => setTarget(S.target + 0.5);
+setTarget(S.target);
+
+$('testBtn').onclick = () => {
+  initAudio(); primeSpeech();
+  const t = ctx.currentTime + 0.05;
+  sTouch(t); sTick(t + 0.6); sAlarm(t + 1.2);
+  if (S.count === 'voice') { setTimeout(() => say('いち'), 650); setTimeout(() => say('プレス'), 1250); }
+};
+$('clearLog').onclick = () => { reps = []; $('repCount').textContent = '0 rep'; renderLog(); };
+
+// 表示ループ
+(function loop() {
+  const num = $('num');
+  if (pause) {
+    const el = Math.max(0, (performance.now() - pause.t0) / 1000);
+    num.textContent = el.toFixed(1);
+    num.style.color = el >= pause.T ? 'var(--green)' : 'var(--gold)';
+    $('sub').textContent = `目標 ${pause.T.toFixed(1)} 秒`;
+  } else if (lastShown != null) {
+    num.textContent = lastShown.toFixed(1);
+    num.style.color = 'var(--text)';
+  } else {
+    num.textContent = '0.0'; num.style.color = 'var(--text)';
+    $('sub').textContent = `目標 ${S.target.toFixed(1)} 秒`;
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
